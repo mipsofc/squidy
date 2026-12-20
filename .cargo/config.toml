@@ -1,0 +1,5 @@
+# rustc 1.100 codegen for Tauri's build script needs more than the default
+# 2 MiB stack on windows-gnu, otherwise the build script dies with
+# STATUS_ACCESS_VIOLATION. Scoped to the GNU target so MSVC builds are untouched.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-arg=-Wl,--stack,33554432"]

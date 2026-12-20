@@ -1,0 +1,24 @@
+[package]
+name="squidy"
+version="1.0.0"
+edition="2021"
+[build-dependencies]
+tauri-build= { version = "2", features = [] }
+[dependencies]
+semver="1"
+serde= {version="1",features= ["derive"] }
+tauri= { version = "2", features = ["unstable"] }
+regex="1"
+dirs="7"
+serde_json="1"
+reqwest= { version = "0.12", default-features = false, features = ["json", "native-tls"] }
+tokio= {version="1",features= ["sync", "macros", "time", "process", "net", "io-util"] }
+scraper = "0.24"
+roxmltree = "0.20"
+trash = { version = "5.4.2", default-features = false, features = ["coinit_multithreaded", "freedesktop"] }
+[profile.dev]
+debug=0
+
+
+
+

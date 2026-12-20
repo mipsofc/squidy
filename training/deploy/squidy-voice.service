@@ -1,0 +1,16 @@
+[Unit]
+Description=Squidy Whisper transcription on the T470
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/kraken/squidy-voice
+Environment=SQUIDY_CLIENT=192.168.1.131
+Environment=HF_HUB_OFFLINE=1
+ExecStart=%h/kraken/squidy-voice/venv/bin/python voice.py
+Restart=on-failure
+RestartSec=10
+Nice=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,17 @@
+﻿node_modules/
+dist/
+target/
+src-tauri/gen/
+*.log
+*.exe
+*.dll
+*.bak
+*.zip
+release-backup-*/
+*.key
+*.pem
+!docs/release-public.pem
+.env
+.env.*
+__pycache__/
+
