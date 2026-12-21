@@ -3,8 +3,8 @@
 //! 8641512341897cfd446f8cbd649154e1af99f204, MIT, docs/OpenCode-LICENSE.txt.
 //! Only expose fields supported by Squidy's local executors.
 use crate::{
-    actions, apps, client, computer::Approval, file_tools::Files, json, server::Server,
-    server::T470, tasks, Result, Value, MODEL, SQUIDY,
+    actions, apps, client, computer::Approval, file_tools::Files, json, server::Server, tasks,
+    Result, Value, SQUIDY,
 };
 use tauri::ipc::Channel;
 
@@ -362,6 +362,7 @@ fn context(request: &str, history: &[Value], memory: &Value) -> Value {
 
 async fn decide(
     server: &Server,
+    planner: &str,
     mode: Mode,
     registry: &[Tool],
     request: &Value,
@@ -403,8 +404,8 @@ async fn decide(
         )
     } else {
         (
-            format!("{T470}/api/chat"),
-            json!({"model":MODEL,"messages":messages,"stream":false,"think":false,
+            format!("{}/api/chat", server.origin()?),
+            json!({"model":planner,"messages":messages,"stream":false,"think":false,
            "format":format,"options":{"num_ctx":8192,"temperature":0,"num_predict":4096}}),
         )
     };
@@ -413,12 +414,12 @@ async fn decide(
         .json(&body)
         .send()
         .await
-        .map_err(|e| format!("T470 planner: {e}"))?
+        .map_err(|e| format!("Kraken planner: {e}"))?
         .json::<Value>()
         .await
         .map_err(|e| e.to_string())?;
     if let Some(err) = data.get("error") {
-        return Err(format!("T470 planner: {err}"));
+        return Err(format!("Kraken planner: {err}"));
     }
     let (text, counts, cut) = if server.router {
         let choice = &data["choices"][0];
@@ -442,7 +443,7 @@ async fn decide(
         .send(json!({"usage":counts}))
         .map_err(|e| e.to_string())?;
     if cut {
-        return Err("The T470 cut off the next action. That action was not run.".into());
+        return Err("The planner cut off the next action. That action was not run.".into());
     }
     serde_json::from_str(text.as_str().unwrap_or(""))
         .map_err(|e| format!("Invalid planner response: {e}"))
@@ -647,6 +648,7 @@ fn record(trace: &mut Vec<Value>, action: &Value, result: &Value, goal: &str) {
 
 pub async fn run(
     server: &Server,
+    selection: &str,
     prompt: &str,
     history: &[Value],
     memory: &Value,
@@ -654,9 +656,15 @@ pub async fn run(
     events: &Channel<Value>,
     approval: &Approval,
 ) -> Result<Option<Value>> {
-    if server.origin()? != T470 {
-        return Err("Computer tools require the T470.".into());
-    }
+    let planner = server
+        .kraken_model(selection)?
+        .ok_or("Unsupported Kraken connection.")?;
+    // The optional Squidy router is only used for planning on the T470.
+    let connection = Server {
+        address: server.origin()?,
+        router: server.router && server.origin()? == crate::server::T470,
+    };
+    let server = &connection;
     let (mode, request) = parse(prompt).unwrap_or((Mode::Computer, prompt));
     if prompt.trim().is_empty() || greeting(prompt) {
         return Ok(None);
@@ -685,7 +693,10 @@ pub async fn run(
             let mut single = false;
             let mut plan;
             let calls = loop {
-                plan = decide(server, mode, &registry, &request, &trace, events, single).await?;
+                plan = decide(
+                    server, planner, mode, &registry, &request, &trace, events, single,
+                )
+                .await?;
                 match batch(&plan, allow_chat)? {
                     Batch::Chat => return Ok(None),
                     Batch::Calls(calls) if !single || calls.len() == 1 => break calls,
@@ -810,6 +821,7 @@ mod tests {
         for prompt in ["hi", " HALLO! ", "Hey?", "hello..."] {
             let reply = run(
                 &crate::server::legacy(),
+                crate::MODEL,
                 prompt,
                 &[],
                 &Value::Null,
@@ -899,6 +911,7 @@ mod tests {
         let events = Channel::new(|_| Ok(()));
         let plan = decide(
             &server,
+            crate::MODEL,
             Mode::Computer,
             &registry,
             &json!({"currentRequest":"hi"}),

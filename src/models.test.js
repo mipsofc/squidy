@@ -1,6 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {library,installedId,label} from './models.js'
+import {localKraken,isKraken,library,installedId,label} from './models.js'
+
+test('local agent selection stays separate from ordinary Ollama chat',()=>{
+ assert.equal(label(localKraken.id),'Kraken Local')
+ assert.equal(isKraken(localKraken.id),true)
+ assert.equal(isKraken('qwen3:4b'),false)
+ assert.equal(installedId(localKraken,['qwen3:4b']),undefined)
+ assert.equal(installedId(localKraken,['qwen3:4b',localKraken.id]),localKraken.id)
+})
 
 test('the model library uses the same names as chat and history',()=>{
  assert.deepEqual(library.map(entry=>label(entry.id)),['Kraken','Squidy','Squidy v2'])

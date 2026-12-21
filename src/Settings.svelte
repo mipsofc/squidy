@@ -2,12 +2,15 @@
  import openCodeLicense from '../docs/OpenCode-LICENSE.txt?raw'
  import {onMount,untrack} from 'svelte'
  import {invoke} from '@tauri-apps/api/core'
- import {library,installedId,preset} from './models.js'
+ import {library,localKraken,installedId,preset} from './models.js'
  import Button from './Button.svelte'
  let {switching,startPage,server,remote,updates,checkUpdate,installUpdate,canPull,download,pull,cancelPull,back,windowControls,expanded,setSidebar,models,label,status,checking,check,disabled,
    model=$bindable(),level=$bindable(),textSize=$bindable(),enterSends=$bindable(),suggestions=$bindable()}=$props()
  const pages=[['settings','General'],['chat','Replies'],['download','Models'],['laptop','Connection'],['bolt','Shortcuts'],['reset','Updates']]
  const localAddress='http://127.0.0.1:11434'
+ let featured=$derived(server?.address===localAddress
+   ? [localKraken,...library.filter(entry=>entry.id!=='kraken:latest'||models.includes(entry.id))]
+   : library)
  let page=$state(untrack(()=>startPage)), heading
  let local=$state(untrack(()=>!server||server.address===localAddress))
  let address=$state(untrack(()=>local?remote?.address??'':server.address))
@@ -108,19 +111,19 @@
      {/if}
      {#if page==='Models'}
       <small>{server?'Active server · '+server.address:'Choose a server to use these models.'}</small>
-      {#each library as entry}
+      {#each featured as entry}
        {@const id=installedId(entry,models,model)}
        {@const pending=download.busy&&download.model===entry.source}
        <div class="setting featured-model">
         <div><strong>{entry.name}</strong>
-         <small>{id?(id===model?'Active':'Installed'):entry.source?entry.size+' · Hugging Face':'Requires a server with Kraken installed.'}</small>
+         <small>{entry===localKraken?'Qwen3 4B via Ollama - ':''}{id?(id===model?'Active':'Installed'):entry===localKraken?'Chat and computer tools':entry.source?entry.size+' · Hugging Face':'Requires a server with Kraken installed.'}</small>
         </div>
         {#if id}
          <Button show label={id===model?'Selected':'Select'} accessibleName={'Select '+entry.name} icon={id===model?'check':''} pressed={id===model} disabled={disabled||switching} action={()=>model=id}/>
         {:else if pending}
          <small>In progress</small>
         {:else if entry.source&&canPull}
-         <Button show icon="download" label="Download" accessibleName={'Download '+entry.name} disabled={download.busy||checking} action={()=>pull(entry.source)}/>
+         <Button show icon="download" label="Download" accessibleName={'Download '+entry.name} disabled={download.busy||checking} action={()=>pull(entry.source,entry.id)}/>
         {:else}
          <Button show label="Connection" disabled={download.busy} action={()=>page='Connection'}/>
         {/if}

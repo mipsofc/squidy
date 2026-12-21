@@ -9,7 +9,20 @@ pub struct Server {
     pub router: bool,
 }
 
+pub const LOCAL_KRAKEN: &str = "@kraken/qwen3:4b";
+pub const LOCAL_BASE: &str = "qwen3:4b";
+const LOCAL: &str = "http://127.0.0.1:11434";
+
 impl Server {
+    pub fn kraken_model(&self, selection: &str) -> Result<Option<&'static str>> {
+        match (self.origin()?.as_str(), selection) {
+            (LOCAL | T470, crate::MODEL) => Ok(Some(crate::MODEL)),
+            (LOCAL, LOCAL_KRAKEN) => Ok(Some(LOCAL_BASE)),
+            (_, LOCAL_KRAKEN) => Err("Kraken Local requires This computer.".into()),
+            _ => Ok(None),
+        }
+    }
+
     pub fn origin(&self) -> Result<String> {
         origin(&self.address)
     }
@@ -67,6 +80,29 @@ pub fn legacy() -> Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn kraken_requires_a_trusted_endpoint_and_explicit_model() {
+        let mut server = Server {
+            address: LOCAL.into(),
+            router: false,
+        };
+        assert_eq!(server.kraken_model(LOCAL_KRAKEN).unwrap(), Some(LOCAL_BASE));
+        assert_eq!(
+            server.kraken_model(crate::MODEL).unwrap(),
+            Some(crate::MODEL)
+        );
+        assert_eq!(server.kraken_model(LOCAL_BASE).unwrap(), None);
+        for address in ["127.0.0.1:8080", "another-host", "127.0.0.1.example.org"] {
+            server.address = address.into();
+            assert!(server.kraken_model(LOCAL_KRAKEN).is_err());
+            assert_eq!(server.kraken_model(crate::MODEL).unwrap(), None);
+        }
+        assert!(legacy().kraken_model(LOCAL_KRAKEN).is_err());
+        assert_eq!(
+            legacy().kraken_model(crate::MODEL).unwrap(),
+            Some(crate::MODEL)
+        );
+    }
     #[test]
     fn addresses_and_services() {
         assert_eq!(origin(" laptop ").unwrap(), "http://laptop:11434");

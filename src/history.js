@@ -1,4 +1,6 @@
-﻿export function restoreHistory(raw) {
+﻿import {isKraken} from './models.js'
+
+export function restoreHistory(raw) {
   if (raw == null) return null
   const data = JSON.parse(raw)
   const ids = new Set()
@@ -7,7 +9,7 @@
   delete data.updateRepo
   // Only older histories used the fixed LAN host. New profiles start unconfigured.
   if (!Object.hasOwn(data, 'server')) data.server = {address:'http://192.168.1.126:11434', router:true}
-  data.fullAccess = data.model === 'kraken:latest' && data.fullAccess === true
+  data.fullAccess = isKraken(data.model) && data.fullAccess === true
   for (const chat of data.chats) {
     if (typeof chat.id !== 'string' || ids.has(chat.id) || typeof chat.title !== 'string' ||
         typeof chat.draft !== 'string' || !Array.isArray(chat.messages) ||

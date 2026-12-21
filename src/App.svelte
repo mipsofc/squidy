@@ -4,7 +4,7 @@
  import {invoke,Channel} from '@tauri-apps/api/core'
  import {getCurrentWindow} from '@tauri-apps/api/window'
  import Research from './Research.svelte'
- import {label,library,installedId,preset} from './models.js'
+ import {label,isKraken,library,installedId,preset} from './models.js'
  import Settings from './Settings.svelte'
  import Usage from './Usage.svelte'
  import Button from './Button.svelte'
@@ -170,7 +170,7 @@
  })
  let canPull=$state(false)
  let download=$state({busy:false,model:'',progress:null,message:'',error:'',stopping:false})
- async function pull(name){
+ async function pull(name,selection=null){
    name=name.trim()
    if(!name||!server||!canPull||download.busy||switching||checking)return
    download={busy:true,model:name,progress:null,message:'',error:'',stopping:false}
@@ -180,7 +180,10 @@
    try{
      const installed=await invoke('pull_model',{server,model:name,progress})
      current.message=installed?label(name)+' installed.':'Download cancelled.'
-     if(installed)await check(null,true)
+     if(installed){
+         await check(null,true)
+         if(isKraken(selection)&&models.includes(selection)&&!running)model=selection
+       }
    }catch(e){current.error=String(e)}
    finally{current.busy=false;current.stopping=false}
  }
@@ -293,7 +296,14 @@
    else create()
  }
  let warn=$state(false), approval=$state(null), reader=$state(false), source=$state(null), activity=$state('')
- let kraken=$derived(model==='kraken:latest')
+ let kraken=$derived(isKraken(model))
+ let previousModel=untrack(()=>model)
+ $effect(()=>{
+   if(previousModel!==model){
+     full=false
+     previousModel=model
+   }
+ })
  let emptyTask=$derived(kraken&&/^\/(do|plan|build)$/.test(active.draft.trim()))
  let requiresApproval=$derived(/^\/(plan|build)(?:\s|$)/.test(active.draft.trimStart()))
  $effect(()=>{if(!kraken){reader=false;full=false;source=null}})
@@ -303,7 +313,7 @@
    try{await invoke('decide',{id,allow})}catch(e){active.error=String(e)}
  }
  function folderRecord(messages){
-   const last=messages.findLast(m=>m.model==='kraken:latest'&&Object.hasOwn(m,'folderMemory'))
+   const last=messages.findLast(m=>isKraken(m.model)&&Object.hasOwn(m,'folderMemory'))
    if(last?.folderMemory)return last.folderMemory
    // Legacy releases saved a null record and a fixed-format receipt.
    const path=last?.content.match(/^Moved to Recycle Bin\n\n\x60([^\n\x60]+)\x60$/)?.[1]
@@ -481,7 +491,7 @@
        <p>{m.content||(running===selected&&activity)||'Thinking…'}</p>
       {/if}
       {#if m.role==='assistant'&&m.content}<Button icon="copy" label="Copy reply" action={()=>copy(m.content)}/>{/if}
-      {#if kraken&&m===active.messages.findLast(entry=>entry.model==='kraken:latest'&&Object.hasOwn(entry,'folderMemory'))&&folderRecord(active.messages)?.deleted}
+      {#if kraken&&m===active.messages.findLast(entry=>isKraken(entry.model)&&Object.hasOwn(entry,'folderMemory'))&&folderRecord(active.messages)?.deleted}
        <Button show icon="reset" label="Undo delete" disabled={!!running||status!=='Connected'} action={()=>send(true)}/>
       {/if}
      </article>

@@ -8,7 +8,14 @@ export const library = [
     source:'hf.co/unsloth/Qwen3.5-35B-A3B-GGUF:UD-IQ2_M'}
 ]
 
+export const localKraken={name:'Kraken Local',id:'@kraken/qwen3:4b',source:'qwen3:4b'}
+
+export function isKraken(id){
+  return id==='kraken:latest'||id===localKraken.id
+}
+
 export function preset(id){
+  if(id===localKraken.id)return localKraken
   return library.find(entry=>entry.id===id||(entry.source && entry.source.toLowerCase()===id?.toLowerCase()))
 }
 

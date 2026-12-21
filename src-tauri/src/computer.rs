@@ -123,6 +123,7 @@ mod tests {
         server.router = std::env::var_os("TEST_ROUTER").is_some();
         let reply = crate::opencode::run(
             &server,
+            crate::MODEL,
             &prompt,
             &[json!({"role":"user","content":prompt})],
             &Value::Null,
@@ -158,7 +159,7 @@ mod tests {
             format!("Inside {base}, first try to read absent.txt. If missing, list the directory and tell me what files are actually there. No changes.")
         ].iter().enumerate(){
             history.push(json!({"role":"user","content":q}));
-            let answer=crate::opencode::run(&crate::server::Server{address:crate::server::T470.into(),router:std::env::var_os("TEST_ROUTER").is_some()},q,&history,&memory,false,&events,&approval).await.unwrap().expect("Unexpected chat");
+            let answer=crate::opencode::run(&crate::server::Server{address:crate::server::T470.into(),router:std::env::var_os("TEST_ROUTER").is_some()},crate::MODEL,q,&history,&memory,false,&events,&approval).await.unwrap().expect("Unexpected chat");
             println!("{answer}");
             if let Some(record)=answer.get("folderMemory"){memory=record.clone();}
             history.push(json!({"role":"assistant","content":answer["text"]}));

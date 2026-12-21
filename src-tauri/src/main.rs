@@ -78,6 +78,12 @@ async fn list_models(server: Server) -> Result<Value> {
     models.retain(|id| !id.trim().is_empty() && !server.routes(id));
     models.sort();
     models.dedup();
+    models.retain(|id| id != server::LOCAL_KRAKEN);
+    if models.iter().any(|id| id == server::LOCAL_BASE)
+        && server.kraken_model(server::LOCAL_KRAKEN).is_ok()
+    {
+        models.push(server::LOCAL_KRAKEN.into());
+    }
     let available = router.unwrap_or_default();
     for id in [SQUIDY, SQUIDY_V2] {
         if available.iter().any(|name| name == id) {
@@ -96,7 +102,10 @@ fn request_body(router: bool, model: &str, level: usize, messages: Vec<Value>) -
     }
     let mut body = json!({"model": model, "messages": messages, "stream": true,
         "options": {"num_ctx": 8192, "num_predict": limit}});
-    if model == MODEL {
+    if model == server::LOCAL_KRAKEN {
+        body["model"] = json!(server::LOCAL_BASE);
+    }
+    if matches!(model, MODEL | server::LOCAL_KRAKEN) {
         body["think"] = json!(false);
         body["options"]["temperature"] = json!(0);
         body["keep_alive"] = json!("30m");
@@ -287,13 +296,13 @@ async fn chat(
     let mut cancel = signal.subscribe();
     tokio::select! {
         result=async {
-            if model==MODEL && server.origin()?==server::T470 {
-                if let Some(mut reply)=opencode::run(&server,&prompt,&messages,&memory,full,&events,&approval).await? {
+            if server.kraken_model(&model)?.is_some() {
+                if let Some(mut reply)=opencode::run(&server,&model,&prompt,&messages,&memory,full,&events,&approval).await? {
                     output.send(reply["text"].take().as_str().unwrap_or_default().to_owned()).map_err(|e|e.to_string())?;
                     return Ok(Some(reply))
                 }
             }else if opencode::parse(&prompt).is_some(){
-                return Err("Computer tools require Kraken on the T470.".into())
+                return Err("Choose Kraken on this computer or the T470 to use computer tools.".into())
             }
             stream(&server,&model,level,messages,|token|output.send(token).map_err(|e|e.to_string())).await
         }=>result,
@@ -443,6 +452,94 @@ mod tests {
         .await
         .unwrap();
     }
+    #[tokio::test]
+    #[ignore = "requires free local Ollama port"]
+    async fn local_kraken_catalog_planning_and_stream() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:11434")
+            .await
+            .unwrap();
+        let server = || Server {
+            address: "127.0.0.1".into(),
+            router: false,
+        };
+        let mock = async {
+            for step in 0..3 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap());
+                }
+                let headers = String::from_utf8(request).unwrap();
+                let body = if step == 0 {
+                    assert!(headers.starts_with("GET /api/tags "));
+                    json!({"models":[{"name":"qwen3:4b"}]})
+                } else {
+                    assert!(headers.starts_with("POST /api/chat "));
+                    let size = headers
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length: "))
+                        .unwrap()
+                        .parse::<usize>()
+                        .unwrap();
+                    let mut bytes = vec![0; size];
+                    socket.read_exact(&mut bytes).await.unwrap();
+                    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(payload["model"], "qwen3:4b");
+                    assert_eq!(payload["stream"], step == 2);
+                    let content = if step == 1 {
+                        json!({"calls":[{"action":"chat"}]}).to_string()
+                    } else {
+                        "hello".into()
+                    };
+                    json!({"message":{"content":content},"done":true})
+                };
+                let body = format!("{body}\n");
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        };
+        let run = async {
+            let id = server::LOCAL_KRAKEN;
+            assert_eq!(
+                list_models(server()).await.unwrap()["models"],
+                json!(["qwen3:4b", id])
+            );
+            let prompt = "What is six plus seven?";
+            let events = Channel::new(|_| Ok(()));
+            let approval = computer::Approval::default();
+            assert!(opencode::run(
+                &server(),
+                id,
+                prompt,
+                &[],
+                &Value::Null,
+                false,
+                &events,
+                &approval
+            )
+            .await
+            .unwrap()
+            .is_none());
+            let mut reply = String::new();
+            stream(&server(), id, 1, vec![], |s| {
+                reply.push_str(&s);
+                Ok(())
+            })
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(reply, "hello");
+        };
+        tokio::time::timeout(Duration::from_secs(6), async {
+            tokio::join!(mock, run);
+        })
+        .await
+        .unwrap();
+    }
     #[test]
     fn history_replaces_previous_save() {
         let path = std::env::temp_dir().join(format!("squidy-test-{}.json", std::process::id()));
@@ -457,6 +554,15 @@ mod tests {
         assert_eq!(body["think"], false);
         assert_eq!(body["keep_alive"], "30m");
         assert!(request_body(false, "kraken:v2", 1, vec![])
+            .get("think")
+            .is_none());
+    }
+    #[test]
+    fn local_agent_uses_qwen_without_changing_plain_qwen() {
+        let body = request_body(false, server::LOCAL_KRAKEN, 1, vec![]);
+        assert_eq!(body["model"], "qwen3:4b");
+        assert_eq!(body["think"], false);
+        assert!(request_body(false, server::LOCAL_BASE, 1, vec![])
             .get("think")
             .is_none());
     }
