@@ -18,17 +18,29 @@ Click the microphone to record English speech and click stop to transcribe. Esca
 
 ## Kraken on Windows
 
-Choose **Kraken** and describe a task in English or Afrikaans. For a request that should run on this PC, click **Task** or start with `/do `. This sends the request directly to the Windows task planner on the active server. For example, try `/do Wys die vyf grootste lêers in Downloads en gee hul groottes in MB` or `/do Show my PowerShell major version`.
+Choose **Kraken** on the T470 and describe a task in ordinary language. The agent chooses whether to chat, ask a question or use tools. It can group independent calls, examine results and revise the next step after an error. Only the current request authorizes actions. Recent conversation and the recorded folder in this chat help resolve references. The optional /do prefix skips the chat option.
+
+With Squidy router enabled the T470's Squidy model selects tools. With it disabled Kraken selects tools through Ollama on the same T470. Ordinary conversation streams from Kraken. Computer control requires the T470 connection. There is no local inference fallback. Model decisions can be wrong. Review the targets, commands and results.
+
+Kraken can discover installed programs, inspect open windows and work with buttons and text fields exposed by Windows UI Automation. Try `Find the window showing my itinerary and list its available buttons`. The planner selects targets from the current task's results. Refreshing a list invalidates the old IDs. Apps that draw custom controls or run with higher privileges may expose few or no controls. Window titles and labels may contain private information and go to the T470 as task results.
 
 **Confirm** is the default. Review each built-in action or Windows PowerShell 5.1 script before selecting **Allow once**. To run all steps automatically, click **Confirm** and select **Full access**. Squidy saves this choice locally for all Kraken chats and restores it when you reopen the app. Click **Full access** again or switch models to return to **Confirm**.
 
 Scripts run with Squidy's Windows permissions and can change or delete files, start programs and transmit data. Only use a trusted LAN. Commands and output are saved locally with the chat and sent to the selected server. Avoid sensitive data. Expand a step in the chat to check its exit code and output.
 
-Each step starts in a new PowerShell session in your home folder. Kraken uses the results to continue or report back. Each request allows up to six steps of 90 seconds each. Output is limited to 3,000 bytes per stream. Stop interrupts planning or the running PowerShell process. Changes already made and separate programs launched by a script may remain. Scripts do not have automatic undo.
+On the T470 connection, ask in ordinary language. Kraken uses the OpenCode tool loop for computer tasks without a prefix. Try `Find all *.pdf files in Downloads using glob` or `Read Documents/notes.txt and replace "Monday" with "Tuesday"`. Kraken can list folders, read numbered lines, search filenames (glob) or text (grep), create a new file and edit one unique passage after reading the file. Edits check for changes since the read. These tools handle UTF-8 text up to 1 MiB. Searches skip links, dot names and node_modules. A file operation in progress may finish after Stop.
 
-Try built-in shortcuts like “open Glyph”, “close Glyph”, “open it again”, “create a file called notes.txt in Documents containing Hello” or “search in my browser for whales”.
+For optional modes on the T470, start a request with `/plan` or `/build`. Plan only offers read, glob and grep. Build adds write (new files), edit (read first) and Bash via Git for Windows in its standard Program Files location. Bash starts in your home folder and can run arbitrary commands as your user. Both modes require Allow once for every tool even with Full access enabled. Decline ends the request. Stop cannot undo changes or guarantee that child processes exit. Ordinary chat and `/do` retain their existing permissions.
 
-For the built-in folder shortcuts, try “make a folder in Downloads called Kraken” followed by “delete that folder”. The chat remembers the last folder it created through a shortcut. “Latest folder” uses that record, so unrelated downloads are never selected by date. Use “undo the delete” or **Undo delete** to restore the last recycled folder before another folder action.
+Squidy adapts the [OpenCode agent loop](https://github.com/anomalyco/opencode/blob/8641512341897cfd446f8cbd649154e1af99f204/packages/ai/src/loop.ts) and [tool schemas](https://github.com/anomalyco/opencode/tree/8641512341897cfd446f8cbd649154e1af99f204/packages/core/src/tool/plugin) in Rust under the [MIT license](docs/OpenCode-LICENSE.txt). Each request allows up to 24 steps. Four consecutive failures stop the loop. Commands and results are saved locally and bounded excerpts are sent to the T470.
+
+Each PowerShell step starts in a new PowerShell session in your home folder. Squidy supplies the Windows paths for Downloads, Desktop, Documents, Pictures, Music and Videos. Kraken uses results to continue or report back. PowerShell times out after 180 seconds per step. Output is limited to 3,000 bytes per stream. Stop interrupts planning or the running PowerShell process. Changes already made and separate programs launched by a script may remain. Scripts do not have automatic undo.
+
+Try “open t3code”, “open remake.txt” or “open File Explorer in Documents”. Kraken checks registered apps, including named preview builds. For a bare filename it checks the top level of common Windows folders and your home folder. If there are multiple matches, give a full path. Opening a missing document by name does not create it.
+
+The agent can choose a checked Python program writer or a package installer. Review any generated scripts and package names before allowing them. The Python writer checks syntax without running the generated program.
+
+The folder tool records the folder in the current chat. The recycle tool supports top-level folders under Downloads, Desktop or Documents. Use **Undo delete** to restore a recorded deletion. Shell commands have no built-in undo.
 
 ## Build
 

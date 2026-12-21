@@ -1,6 +1,8 @@
 use crate::{Result, SQUIDY, SQUIDY_V2};
 use reqwest::Url;
 
+pub const T470: &str = "http://192.168.1.126:11434";
+
 #[derive(serde::Deserialize)]
 pub struct Server {
     pub address: String,
@@ -57,7 +59,7 @@ pub fn service(input: &str, port: u16) -> Result<String> {
 #[cfg(test)]
 pub fn legacy() -> Server {
     Server {
-        address: "192.168.1.126".into(),
+        address: T470.into(),
         router: true,
     }
 }

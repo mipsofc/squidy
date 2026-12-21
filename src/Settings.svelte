@@ -1,4 +1,5 @@
 ﻿<script>
+ import openCodeLicense from '../docs/OpenCode-LICENSE.txt?raw'
  import {onMount,untrack} from 'svelte'
  import {invoke} from '@tauri-apps/api/core'
  import {library,installedId,preset} from './models.js'
@@ -201,6 +202,7 @@
       <small>Sending a message shares the current chat and its attachments with the active server. Voice typing requires Whisper on port 8756. HTTP is unencrypted.</small>
      {:else if page==='Updates'}
       <div class="setting"><div>Squidy<small>Installed version</small></div><strong>{updates.version||'…'}</strong></div>
+      <details><summary>OpenCode file tools · MIT license</summary><small style="white-space:pre-wrap">{openCodeLicense}</small></details>
       <div class="setting">
        <div role="status">{updates.busy?'Checking for updates…':updates.release?.newer?'Version '+updates.release.version+' is available':updates.error?'Update check failed':updates.release?'Squidy is up to date':updates.checked?'No public release available yet':'Software updates'}
         <small>Squidy checks GitHub at startup and every six hours.</small>

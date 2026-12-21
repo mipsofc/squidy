@@ -3,6 +3,9 @@ mod actions;
 mod apps;
 mod computer;
 mod downloads;
+mod file_tools;
+mod opencode;
+mod python;
 mod research;
 mod server;
 mod tasks;
@@ -95,6 +98,7 @@ fn request_body(router: bool, model: &str, level: usize, messages: Vec<Value>) -
         "options": {"num_ctx": 8192, "num_predict": limit}});
     if model == MODEL {
         body["think"] = json!(false);
+        body["options"]["temperature"] = json!(0);
         body["keep_alive"] = json!("30m");
     }
     body
@@ -147,7 +151,7 @@ async fn stream(
     model: &str,
     level: usize,
     messages: Vec<Value>,
-    mut send: impl FnMut(String) -> Result<()>,
+    send: impl FnMut(String) -> Result<()>,
 ) -> Result<Option<Value>> {
     let router = server.routes(model);
     let url = if router {
@@ -155,9 +159,26 @@ async fn stream(
     } else {
         format!("{}/api/chat", server.origin()?)
     };
+    stream_body(
+        url,
+        router,
+        model,
+        request_body(router, model, level, messages),
+        send,
+    )
+    .await
+}
+
+async fn stream_body(
+    url: String,
+    router: bool,
+    model: &str,
+    body: Value,
+    mut send: impl FnMut(String) -> Result<()>,
+) -> Result<Option<Value>> {
     let mut response = client()
         .post(url)
-        .json(&request_body(router, model, level, messages))
+        .json(&body)
         .send()
         .await
         .map_err(|_| "Cannot reach the model server. Check your connection.")?;
@@ -258,7 +279,6 @@ async fn chat(
     output: Channel<String>,
     events: Channel<Value>,
     prompt: String,
-    previous: String,
     memory: Value,
     full: bool,
     approval: tauri::State<'_, computer::Approval>,
@@ -267,11 +287,13 @@ async fn chat(
     let mut cancel = signal.subscribe();
     tokio::select! {
         result=async {
-            let mut messages=messages;
-            if model==MODEL {
-                if let Some(done)=computer::respond(&server.origin()?,prompt,previous,memory,full,events,&approval,&mut messages,&output).await?{
-                    return Ok(Some(done))
+            if model==MODEL && server.origin()?==server::T470 {
+                if let Some(mut reply)=opencode::run(&server,&prompt,&messages,&memory,full,&events,&approval).await? {
+                    output.send(reply["text"].take().as_str().unwrap_or_default().to_owned()).map_err(|e|e.to_string())?;
+                    return Ok(Some(reply))
                 }
+            }else if opencode::parse(&prompt).is_some(){
+                return Err("Computer tools require Kraken on the T470.".into())
             }
             stream(&server,&model,level,messages,|token|output.send(token).map_err(|e|e.to_string())).await
         }=>result,
@@ -552,7 +574,7 @@ mod tests {
             &server::legacy(),
             MODEL,
             1,
-            vec![json!({"role":"user","content":"What is 6 plus 7? Answer with one number only."})],
+            vec![json!({"role":"user","content":"What is 6 plus 7? Answer with a single number."})],
             |s| {
                 if answer.is_empty() {
                     println!("First text after {:?}", start.elapsed());
@@ -568,6 +590,14 @@ mod tests {
         for i in 0..2 {
             assert!(result["counts"][i].as_u64().unwrap() > 0);
         }
-        assert!(!answer.trim().is_empty());
+        println!("Raw streamed response: {answer:?} {result}");
+        assert_eq!(
+            answer
+                .trim()
+                .trim_end_matches('.')
+                .split_whitespace()
+                .last(),
+            Some("13")
+        );
     }
 }

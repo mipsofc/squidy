@@ -1,6 +1,15 @@
 ﻿<script>
  export let accessibleName='', tip=undefined, icon='',label='',show=false,primary=false,disabled=false,action
  export let expanded=undefined, pressed=undefined, suffix=''
+ const outlines={
+  sliders:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+  stats:'M5 20v-7m7 7V4m7 16V9',
+  compose:'M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17.5 3.5a2.12 2.12 0 0 1 3 3L11 16l-4 1 1-4Z',
+  home:'M3 10a2 2 0 0 1 .8-1.6l7-5.3a2 2 0 0 1 2.4 0l7 5.3A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+  collapse:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v18m8-12-3 3 3 3',
+  find:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Zm-2 4.7 5 5',
+  disclosure:'M6 9l6 6 6-6'
+ }
  const paths={
   back:'M10 4a1.2 1.2 0 0 1 1.7 1.7L6.6 10.8H21a1.2 1.2 0 0 1 0 2.4H6.6l5.1 5.1a1.2 1.2 0 0 1-1.7 1.7L2.8 12.8a1.2 1.2 0 0 1 0-1.6Z',
   settings:'M3 5h3a3.5 3.5 0 0 1 6.7 0H21a1 1 0 0 1 0 2h-8.3A3.5 3.5 0 0 1 6 7H3a1 1 0 0 1 0-2M8 6a1.35 1.35 0 1 0 2.7 0A1.35 1.35 0 1 0 8 6M3 16h8.3a3.5 3.5 0 0 1 6.7 0h3a1 1 0 0 1 0 2h-3a3.5 3.5 0 0 1-6.7 0H3a1 1 0 0 1 0-2m10.3 1a1.35 1.35 0 1 0 2.7 0 1.35 1.35 0 1 0-2.7 0',
@@ -30,7 +39,11 @@
  }
 </script>
 <button class:primary {disabled} title={tip===undefined?label:tip} aria-label={accessibleName||(suffix?label+' '+suffix:label)} aria-expanded={expanded} aria-pressed={pressed} onclick={action}>
- {#if icon}<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" transform={icon==='close'?'rotate(45 12 12)':undefined} d={paths[icon==='close'?'add':icon]}/></svg>{/if}
+ {#if outlines[icon]}
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d={outlines[icon]}/></svg>
+ {:else if icon}
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" transform={icon==='close'?'rotate(45 12 12)':undefined} d={paths[icon==='close'?'add':icon]}/></svg>
+ {/if}
  {#if show}<span>{label}</span>{/if}
  {#if suffix}<span class="suffix">{suffix}</span>{/if}
 </button>

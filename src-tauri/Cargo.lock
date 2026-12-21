@@ -3246,6 +3246,7 @@ name = "squidy"
 version = "1.0.0"
 dependencies = [
  "dirs",
+ "glob",
  "regex",
  "reqwest 0.12.28",
  "roxmltree",

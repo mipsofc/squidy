@@ -204,10 +204,26 @@
    },200)
    return ()=>clearTimeout(handle)
  })
- let shown=$derived(chats.filter(c=>!query.trim()||[c.title,...c.messages.map(m=>m.content)].some(t=>t.toLowerCase().includes(query.trim().toLowerCase()))))
+ let chatsOpen=$state(true), searching=$state(false)
+ let filter=$derived(query.trim().toLowerCase())
+ let shown=$derived(chats.filter(c=>{
+   if(!c.messages.length&&!c.draft&&!c.files.length&&!c.reading&&c.title==='New chat')return false
+   return !filter||c.title.toLowerCase().includes(filter)||c.messages.some(m=>m.content.toLowerCase().includes(filter))
+ }))
  let narrow=$state(innerWidth<790), expanded=$state(localStorage.sidebar!=='closed'), drawer=$state(false)
  let open=$derived(narrow?drawer:expanded)
- let input,frame=$state(),search,rename=$state(),follow=true
+ let input,frame=$state(),search=$state(),rename=$state(),follow=true
+ async function openSearch(){
+   if(!open)toggle()
+   chatsOpen=true
+   searching=true
+   await tick()
+   search.focus()
+ }
+ function closeSearch(){
+   searching=false
+   query=''
+ }
  function toggle(){
    if(narrow)drawer=!drawer
    else setSidebar(!expanded)
@@ -260,19 +276,26 @@
  }
  async function scroll(){await tick();if(frame&&follow)frame.scrollTop=frame.scrollHeight}
  function select(id){
+   closeSearch()
    cancelVoice()
    voiceHint=''
    selected=id;drawer=false;follow=true;menu=null;scroll();input.focus()
  }
  function create(){
-   query=''
    let chat=chats.find(c=>!c.messages.length&&!c.draft&&!c.files.length&&!c.reading)
    if(!chat){chat=blank();chats.unshift(chat)}
    select(chat.id)
  }
+ function home(){
+   reader=false
+   const draft=chats.find(c=>!c.messages.length&&(c.draft||c.files.length))
+   if(draft)select(draft.id)
+   else create()
+ }
  let warn=$state(false), approval=$state(null), reader=$state(false), source=$state(null), activity=$state('')
  let kraken=$derived(model==='kraken:latest')
- let emptyTask=$derived(kraken&&active.draft.trim()==='/do')
+ let emptyTask=$derived(kraken&&/^\/(do|plan|build)$/.test(active.draft.trim()))
+ let requiresApproval=$derived(/^\/(plan|build)(?:\s|$)/.test(active.draft.trimStart()))
  $effect(()=>{if(!kraken){reader=false;full=false;source=null}})
  async function decide(allow){
    const id=approval.id
@@ -309,9 +332,10 @@
        if(e.usage){day.input+=e.usage[0];day.output+=e.usage[1]}
        if(e.id)approval={...e,request:draft.trim()}
        if(e.activity)activity=e.activity
+       if(e.folderMemory)reply.folderMemory=e.folderMemory
        if(e.script){
          reply.steps??=[]
-         reply.steps.push({script:e.script})
+         reply.steps.push({script:e.script,tool:e.tool})
        }
        if(e.result&&reply.steps?.[e.step-1])reply.steps[e.step-1].result=e.result
        if(e.step&&selected===chat.id)scroll()
@@ -319,7 +343,7 @@
        if(e.search)activity='Researching '+e.search
        if(e.page){source=e;reader=true;activity='Reading sources...'}
      }
-     const result=await invoke('chat',{server,model,level,events,memory:folderRecord(chat.messages),prompt:draft.trim(),previous:chat.messages.at(-4)?.prompt??"",full:kraken&&full,messages:chat.messages.slice(0,-1).map(({role,content,files,prompt})=>({
+     const result=await invoke('chat',{server,model,level,events,memory:folderRecord(chat.messages),prompt:draft.trim(),full:kraken&&full,messages:chat.messages.slice(0,-1).map(({role,content,files,prompt})=>({
        role,content:files?.length?[...files.map(f=>f.name+'\n'+f.text),prompt].join('\n\n'):content
      })),output})
      if(result&&Object.hasOwn(result,'folderMemory'))reply.folderMemory=result.folderMemory
@@ -374,12 +398,12 @@
    if(listening&&e.key==='Escape'){cancelVoice();return}
    if(settings){if(e.key==='Escape')back();return}
    if(usage)return
-   if(e.key==='Escape'){if(dialog)dialog=null;else if(menu)menu=null;else if(query)query='';else drawer=false}
+   if(e.key==='Escape'){if(dialog)dialog=null;else if(menu)menu=null;else if(searching)closeSearch();else drawer=false}
    if(dialog||!(e.ctrlKey||e.metaKey))return
    const k=e.key.toLowerCase()
    if(k===','){e.preventDefault();openSettings()}
    if(k==='b'){e.preventDefault();toggle()}
-   if(k==='k'){e.preventDefault();if(!open)toggle();await tick();search.focus()}
+   if(k==='k'){e.preventDefault();openSearch()}
    if(k==='n'){e.preventDefault();create()}
  }
 </script>
@@ -387,22 +411,35 @@
 {#if narrow&&drawer}<button class="backdrop" aria-label="Close sidebar" onclick={toggle} transition:fade={motion}></button>{/if}
 <aside class:open inert={!open||settings}>
  <div class="rail">
-  <header data-tauri-drag-region><img src="/squidy.svg" alt=""/>Squidy<div class="space" data-tauri-drag-region></div><Button icon="side" label="Close sidebar (Ctrl+B)" action={toggle}/></header>
-  <div class="tools">
-   <Button show icon="add" label="New chat" tip="New chat (Ctrl+N)" action={create}/>
-   <div class="search"><Button icon="search" label="Search chats (Ctrl+K)" action={()=>search.focus()}/><input placeholder="Search chats" aria-label="Search chats" bind:this={search} bind:value={query}/>
-    {#if query}<Button icon="close" label="Clear search" action={()=>query=''}/>{/if}
+  <header data-tauri-drag-region><img src="/squidy.svg" alt=""/>Squidy<div class="space" data-tauri-drag-region></div><Button icon="collapse" label="Close sidebar (Ctrl+B)" action={toggle}/></header>
+  <nav class="tools">
+   <Button show icon="compose" label="New chat" tip="New chat (Ctrl+N)" action={create}/>
+   <Button show icon="home" label="Home" action={home}/>
+  </nav>
+  <div class="chat-heading">
+   <div class="chat-controls" inert={searching}>
+    <Button show icon="disclosure" label="Chats" expanded={chatsOpen} action={()=>chatsOpen=!chatsOpen}/>
+    <Button icon="find" label="Search chats (Ctrl+K)" action={openSearch}/>
+   </div>
+   <div class="chat-search" inert={!searching}>
+    <input placeholder="Search chats" aria-label="Search chats" bind:this={search} bind:value={query}/>
+    <Button icon="close" label="Close search" action={closeSearch}/>
    </div>
   </div>
-  <h2>{query?'Results':'Chats'}</h2>
-  <div class="scroll" use:edges><div class="history">
+  <div class="scroll" hidden={!chatsOpen} use:edges><div class="history">
    {#each shown as chat (chat.id)}
     <div role="group" class="item" class:current={selected===chat.id} oncontextmenu={e=>context(e,chat)} in:fade={motion}>
      <button class="title" title={chat.title} onclick={()=>select(chat.id)}><span>{chat.title}</span></button>
      <Button icon="more" label="Chat options" action={e=>context(e,chat)}/>
     </div>
-   {:else}<div class="empty">No matching chats</div>{/each}
+   {:else}
+    {#if filter}<div class="empty">No matching chats</div>{/if}
+   {/each}
   </div></div>
+  <div class="sidebar-actions">
+   <Button show icon="sliders" label="Settings" tip="Settings (Ctrl+,)" action={()=>openSettings()}/>
+   <Button show icon="stats" label="Stats" action={()=>{cancelVoice();drawer=false;usage=true}}/>
+  </div>
  </div>
 </aside>
 <main style:--chat-size={textSize+"px"} inert={settings||(narrow&&drawer)}>
@@ -410,8 +447,6 @@
   {#if !open||narrow}<div class="row" in:fade={motion}><Button icon="side" label="Open sidebar (Ctrl+B)" action={toggle}/><Button icon="add" label="New chat" action={create}/></div>{/if}
   <div class="space" data-tauri-drag-region></div>
   {#if updates.release?.newer}<Button show icon="download" label="Update available" action={()=>openSettings('Updates')}/>{/if}
-  <Button icon="settings" label="Settings" tip="Settings (Ctrl+,)" action={()=>openSettings()}/>
-  <Button icon="usage" label="Usage" action={()=>{cancelVoice();usage=true}}/>
   {#if !reader}{@render windowControls()}{/if}
  </header>
  {#key selected}
@@ -433,7 +468,7 @@
        <div class="row"><img src="/squidy.svg" alt=""/><strong>{label(m.model??'kraken:latest')}</strong></div>
        {#each m.steps??[] as step,i}
         <details class="task">
-         <summary>PowerShell · Step {i+1} · {step.result?'Exit '+step.result.exit:running===active.id&&m===active.messages.at(-1)?'Running':'Interrupted'}</summary>
+         <summary>{step.tool??'PowerShell'} · Step {i+1} · {step.result?'Exit '+step.result.exit:running===active.id&&m===active.messages.at(-1)?'Running':'Interrupted'}</summary>
          <pre>{step.script}</pre>
          {#if step.result?.stdout}<pre>{step.result.stdout}</pre>{/if}
          {#if step.result?.stderr}<pre>{step.result.stderr}</pre>{/if}
@@ -459,11 +494,9 @@
  {#if active.error}<div role="alert" class="error" transition:fade={motion}>{active.error}</div>{/if}
  {#if kraken}
   <div class="access row">
-   <Button icon="laptop" show label={full?'Full access':'Confirm'} pressed={full} tip={full?'Switch back to Confirm':'Kraken computer permissions'} disabled={!!running} action={()=>{if(full)full=false;else warn=true}}/>
-   <Button icon="bolt" show label="Task" tip="Ask Kraken to work on this PC using PowerShell" pressed={active.draft.startsWith('/do ')} action={()=>{
-    active.draft=active.draft.startsWith('/do ')?active.draft.slice(4):'/do '+active.draft
-    input.focus()
-   }}/>
+   {#if !requiresApproval}
+    <Button icon="laptop" show label={full?'Full access':'Confirm'} pressed={full} tip={full?'Switch back to Confirm':'Kraken computer permissions'} disabled={!!running} action={()=>{if(full)full=false;else warn=true}}/>
+   {/if}
    <div class="space"></div>
    <Button icon="search" show label="Research" pressed={reader} action={()=>reader=!reader}/>
   </div>
@@ -507,17 +540,21 @@
   <div class="dialog permission" role="dialog" aria-modal="true">
    {#if warn}
     <strong>Give Kraken full access?</strong>
-    <p>Kraken will run actions and generated PowerShell scripts without asking again. It can change or delete files, run programs and send data using your Windows account.</p>
+    <p>Kraken will run actions and generated PowerShell and Bash scripts without asking again. It can change or delete files, run programs and send data using your Windows account.</p>
     <p>Commands and output go to {server.address}. HTTP is unencrypted. Only enable this on a trusted network.</p>
     <p>Squidy remembers Full access for all Kraken chats after you restart. Click Full access again or switch models to return to Confirm.</p>
     <footer><Button show label="Cancel" action={()=>warn=false}/><Button show primary label="Full access" action={()=>{full=true;warn=false}}/></footer>
    {:else}
-    {#if approval.kind==='powershell'}
-    <strong>Run PowerShell step {approval.step}?</strong>
+    {#if approval.step && !['powershell','bash','python','pip','open','recycle','restore','browser','research'].includes(approval.kind)}
+    <strong>{({mkdir:'Create folder',windows:'List window titles',apps:'List installed apps',launch_app:'Open app',close_window:'Close window',controls:'Inspect window controls',press:'Press button',fill:'Replace field text',read:'Read file or folder',glob:'Find files',grep:'Search file contents',edit:'Edit file',write_file:'Create file'})[approval.kind]} · Step {approval.step}?</strong>
+    <p>{approval.request}</p>
+    <p>Check the target and details. Squidy saves this step and its output in the chat and sends them to {server.address}.</p>
+    {:else if ['powershell','bash','python','pip'].includes(approval.kind)}
+    <strong>Run {approval.kind==='bash'?'Git Bash in your home folder':'PowerShell'} step {approval.step}?</strong>
     <p>{approval.request}</p>
     <p>Check the entire script. It can change files, run programs and send data using your Windows account. Squidy saves the command and output in this chat and sends them to {server.address}.</p>
     {:else}
-    <strong>{approval.kind==='recycle'?'Move this folder to the Recycle Bin?':approval.kind==='launch'?'Open this app?':approval.folder?'Create this folder?':approval.research?'Allow web research?':({close:'Close this window?',restore:'Restore this folder?',write:'Create this document?',browser:'Search in your browser?'})[approval.kind]}</strong>
+    <strong>{approval.kind==='recycle'?'Move this folder to the Recycle Bin?':approval.kind==='launch'?'Open this app?':approval.folder?'Create this folder?':approval.research?'Allow web research?':({open:'Open this app, file or folder?',close:'Close this window?',restore:'Restore this folder?',write:'Create this document?',browser:'Search in your browser?'})[approval.kind]}</strong>
     <p>{approval.kind==='recycle'?'This includes all files and subfolders.':approval.kind==='launch'?'Check the app name.':approval.folder?'Check the folder location.':approval.research?'Kraken will send this search to Bing or visit this address.':'Check the details before allowing this action.'}</p>
     {/if}
     <pre>{approval.command}</pre>
