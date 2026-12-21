@@ -139,14 +139,27 @@
      if(session===voiceSession){releaseMic(recorder);listening=false}
    }
  }
- let updates=$state({version:'',busy:false,release:null,error:'',checked:false})
+ let updates=$state({version:'',busy:false,release:null,error:'',checked:false,installing:false,percent:0})
+ async function installUpdate(){
+   if(updates.busy||updates.installing||running||download.busy||switching||closing)return
+   updates.installing=true;updates.error='';updates.percent=0
+   try{
+     await tick()
+     clearTimeout(timer)
+     await save(snapshot())
+     if(saveError)throw Error(saveError)
+     const progress=new Channel()
+     progress.onmessage=n=>updates.percent=n
+     await invoke('install_update',{version:updates.release.version,progress})
+   }catch(e){updates.error=String(e);updates.installing=false}
+ }
  async function checkUpdate(){
-   if(updates.busy)return
+   if(updates.busy||updates.installing)return
    updates.busy=true;updates.error=''
    try{
      updates.release=await invoke('check_update')
      updates.checked=true
-   }catch(e){updates.error=String(e)}
+   }catch(e){updates.release=null;updates.error=String(e)}
    finally{updates.busy=false}
  }
  onMount(()=>{
@@ -348,7 +361,7 @@
    drawer=false;menu=null;settings=page
  }
  async function back(){
-   if(switching)return
+   if(switching||updates.installing)return
    settings=false
    await tick()
    input.focus()
@@ -541,6 +554,6 @@
  <Button icon="close" label="Close" action={closeWindow}/>
 {/snippet}
 {#if settings}
- <Settings {switching} startPage={settings} {server} {remote} {updates} {checkUpdate} {canPull} {download} {pull} {cancelPull} {back} {windowControls} {expanded} {setSidebar} {models} {label} {status} {checking} {check}
+ <Settings {switching} startPage={settings} {server} {remote} {updates} {checkUpdate} {installUpdate} {canPull} {download} {pull} {cancelPull} {back} {windowControls} {expanded} {setSidebar} {models} {label} {status} {checking} {check}
    disabled={!!running} bind:model bind:level bind:textSize bind:enterSends bind:suggestions/>
 {/if}

@@ -5,6 +5,8 @@ edition="2021"
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
 [dependencies]
+rsa = { version = "0.9", features = ["sha2"] }
+tempfile = "3"
 semver="1"
 serde= {version="1",features= ["derive"] }
 tauri= { version = "2", features = ["unstable"] }

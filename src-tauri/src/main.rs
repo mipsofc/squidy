@@ -328,6 +328,7 @@ fn main() {
         downloads::cancel_pull,
         updates::update_info,
         updates::check_update,
+        updates::install_update,
         updates::open_release,
         load_history,
         save_history,

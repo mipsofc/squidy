@@ -3,7 +3,7 @@
  import {invoke} from '@tauri-apps/api/core'
  import {library,installedId,preset} from './models.js'
  import Button from './Button.svelte'
- let {switching,startPage,server,remote,updates,checkUpdate,canPull,download,pull,cancelPull,back,windowControls,expanded,setSidebar,models,label,status,checking,check,disabled,
+ let {switching,startPage,server,remote,updates,checkUpdate,installUpdate,canPull,download,pull,cancelPull,back,windowControls,expanded,setSidebar,models,label,status,checking,check,disabled,
    model=$bindable(),level=$bindable(),textSize=$bindable(),enterSends=$bindable(),suggestions=$bindable()}=$props()
  const pages=[['settings','General'],['chat','Replies'],['download','Models'],['laptop','Connection'],['bolt','Shortcuts'],['reset','Updates']]
  const localAddress='http://127.0.0.1:11434'
@@ -53,7 +53,7 @@
 </script>
 <div class="settings">
  <header data-tauri-drag-region>
-  <Button icon="back" show label="Back to chat" tip="Back to chat (Esc)" disabled={switching} action={back}/>
+  <Button icon="back" show label="Back to chat" tip="Back to chat (Esc)" disabled={switching||updates.installing} action={back}/>
   <div class="space" data-tauri-drag-region></div>
   {@render windowControls()}
  </header>
@@ -61,7 +61,7 @@
   <nav aria-label="Settings">
    <h1 tabindex="-1" bind:this={heading}>Settings</h1>
    {#each pages as [icon,title]}
-    <Button {icon} show label={title} pressed={page===title} action={()=>page=title}/>
+    <Button {icon} show label={title} pressed={page===title} disabled={updates.installing} action={()=>page=title}/>
    {/each}
   </nav>
   {#key page}
@@ -205,10 +205,22 @@
        <div role="status">{updates.busy?'Checking for updates…':updates.release?.newer?'Version '+updates.release.version+' is available':updates.error?'Update check failed':updates.release?'Squidy is up to date':updates.checked?'No public release available yet':'Software updates'}
         <small>Squidy checks GitHub at startup and every six hours.</small>
        </div>
-       <Button show icon="reset" label="Check for updates" disabled={updates.busy} action={()=>{openError='';checkUpdate()}}/>
+       <Button show icon="reset" label="Check for updates" disabled={updates.busy||updates.installing} action={()=>{openError='';checkUpdate()}}/>
       </div>
       {#if updates.error||openError}<p role="alert">{updates.error||openError}</p>{/if}
-      {#if updates.release?.newer}<div class="setting">Download the installer for your computer.<Button primary show label="View release on GitHub" action={openRelease}/></div>{/if}
+      {#if updates.release?.newer}
+       {#if updates.installing}
+        <div role="status">{updates.percent===100?'Verifying update and starting installer…':'Downloading update · '+updates.percent+'%'}</div>
+        <progress aria-label="Update download" max="100" value={updates.percent}></progress>
+       {:else if updates.release.inApp}
+        <div class="setting">
+         <div>Update Squidy<small>{locked||switching?'Finish the current task before updating.':'Squidy will save your chats and restart after installation.'}</small></div>
+         <Button primary show icon="download" label="Download and install" disabled={updates.busy||locked||switching} action={installUpdate}/>
+        </div>
+       {:else}
+        <div class="setting">Download the installer for your computer.<Button primary show label="View release on GitHub" action={openRelease}/></div>
+       {/if}
+      {/if}
      {:else if page==='Shortcuts'}
       {#each [['New chat','Ctrl + N'],['Search chats','Ctrl + K'],['Toggle sidebar','Ctrl + B'],['Open settings','Ctrl + ,'],['Back to chat','Esc'],['Send message',enterSends?'Enter':'Ctrl + Enter'],['New line',enterSends?'Shift + Enter':'Enter']] as [name,keys]}
        <div class="setting">{name}<kbd>{keys}</kbd></div>

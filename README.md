@@ -36,7 +36,7 @@ Install Node 24+, stable Rust and Tauri 2 platform prerequisites. Run npm ci the
 
 ## Release
 
-Squidy checks [GitHub Releases](https://github.com/mipsofc/squidy/releases) on startup and every six hours. **Settings → Updates** also lets you check manually. When an update is available, open the release page to download the installer.
+Squidy checks [GitHub Releases](https://github.com/mipsofc/squidy/releases) on startup and every six hours. **Settings → Updates** also lets you check manually. On Windows x64 from 1.0.8 onward, choose **Download and install** to save your chats, download the update and verify its signature before running the installer. Squidy restarts after installation. Earlier versions and other platforms open the release page for manual installation.
 
 Squidy reads the stable version tag from GitHub's `releases/latest` API. No separate `latest.json` is required. Bump the version in `src-tauri/tauri.conf.json` before pushing a new release to the default branch. The workflow builds Windows, macOS and Linux installers and publishes a matching tag such as `v1.0.7`. It can add missing installers to a release for the same commit.
 
